@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { q } from "./db.ts";
 import { readFileSync } from "node:fs";
 import type { Cart, Line } from "./confirm.ts";
 import type { Dish, Profile } from "./guardrails.ts";
@@ -33,34 +34,56 @@ export function eta(r: Restaurant, city: string, prepMin: number) {
 }
 
 export interface User { id: string; profile: Profile; address: string; lines: Line[] }
-const tokens = new Map<string, User>();
-export function createUser(profile: Profile, address: string) {
-  const token = randomUUID();
-  tokens.set(token, { id: randomUUID(), profile, address, lines: [] });
+const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+const derive = (pw: string, salt: string) => scryptSync(pw, salt, 32);
+
+async function issue(userId: string) {
+  const token = randomBytes(32).toString("hex");
+  await q("insert into tokens values ($1,$2)", [sha(token), userId]);
   return token;
 }
-export const userFor = (token: string) => tokens.get(token);
+export async function createUser(profile: Profile, address: string, login?: { email: string; password: string }) {
+  const id = randomUUID(), salt = randomBytes(16).toString("hex");
+  const rows = await q("insert into users (id,email,pass,profile,address) values ($1,$2,$3,$4,$5) on conflict (email) do nothing returning id",
+    [id, login?.email.toLowerCase() ?? null, login ? `${salt}:${derive(login.password, salt).toString("hex")}` : null, JSON.stringify(profile), address]);
+  if (!rows.length) throw new Error("EMAIL_TAKEN");
+  return issue(id);
+}
+export async function login(email: string, password: string) {
+  const [u] = await q("select id, pass from users where email=$1", [email.toLowerCase()]);
+  const [salt, hash] = u?.pass?.split(":") ?? [];
+  if (!hash || !timingSafeEqual(derive(password, salt), Buffer.from(hash, "hex"))) throw new Error("BAD_LOGIN");
+  return issue(u.id);
+}
+export async function userFor(token: string): Promise<User | undefined> {
+  const [u] = await q("select u.* from users u join tokens t on t.user_id=u.id where t.hash=$1", [sha(token)]);
+  if (!u) return;
+  const lines = u.cart.flatMap((c: any) => {
+    const dish = dishes.find(d => d.id === c.dishId);
+    return dish ? [{ dish, qty: c.qty }] : [];
+  });
+  return { id: u.id, profile: u.profile, address: u.address, lines };
+}
+export const saveProfile = (id: string, profile: Profile, address: string) =>
+  q("update users set profile=$2, address=$3 where id=$1", [id, JSON.stringify(profile), address]);
+export const saveCart = (u: User) =>
+  q("update users set cart=$2 where id=$1", [u.id, JSON.stringify(u.lines.map(l => ({ dishId: l.dish.id, qty: l.qty })))]);
 export const cartOf = (u: User): Cart => ({ userId: u.id, address: u.address, lines: u.lines });
 
-interface Order { id: string; userId: string; total: number; at: number; cancelled: boolean }
-const orders = new Map<string, Order>();
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_MS = 30_000; // simulator speed
-export function createOrder(userId: string, total: number) {
-  const o = { id: randomUUID(), userId, total, at: Date.now(), cancelled: false };
-  orders.set(o.id, o);
-  return o.id;
+export async function createOrder(u: User, total: number) {
+  const id = randomUUID();
+  await q("insert into orders (id,user_id,items,total,created) values ($1,$2,$3,$4,$5)",
+    [id, u.id, JSON.stringify(u.lines.map(l => ({ dishId: l.dish.id, qty: l.qty }))), total, Date.now()]);
+  return id;
 }
-function own(userId: string, id: string) {
-  const o = orders.get(id);
-  if (!o || o.userId !== userId) throw new Error("ORDER_NOT_FOUND");
-  return o;
+export async function status(userId: string, id: string) {
+  const [o] = await q("select * from orders where id=$1 and user_id=$2", [id, userId]);
+  if (!o) throw new Error("ORDER_NOT_FOUND");
+  return o.cancelled ? "CANCELLED" : STEPS[Math.min(4, Math.floor((Date.now() - Number(o.created)) / STEP_MS))];
 }
-export function status(userId: string, id: string) {
-  const o = own(userId, id);
-  return o.cancelled ? "CANCELLED" : STEPS[Math.min(4, Math.floor((Date.now() - o.at) / STEP_MS))];
-}
-export function cancel(userId: string, id: string) {
-  if (!["PLACED", "ACCEPTED"].includes(status(userId, id))) throw new Error("CANNOT_CANCEL");
-  own(userId, id).cancelled = true;
+export async function cancel(userId: string, id: string) {
+  if (!["PLACED", "ACCEPTED"].includes(await status(userId, id))) throw new Error("CANNOT_CANCEL");
+  await q("update orders set cancelled=true where id=$1 and user_id=$2", [id, userId]);
 }

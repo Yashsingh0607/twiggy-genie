@@ -17,15 +17,18 @@ const out = (d: s.FullDish) => ({ dishId: d.id, name: d.name, price: d.price, sp
 
 function build(u: s.User) {
   const m = new McpServer({ name: "twiggy", version: "0.1.0" });
-  const tool = (name: string, description: string, inputSchema: any, outputSchema: any, fn: (a: any) => object) =>
+  const ops: Record<string, { input: any; fn: (a: any) => any }> = {};
+  const tool = (name: string, description: string, inputSchema: any, outputSchema: any, fn: (a: any) => any) => {
+    ops[name] = { input: z.object(inputSchema), fn };
     m.registerTool(name, { description, inputSchema, outputSchema }, async (a: any) => {
       try {
-        const out: any = fn(a);
+        const out: any = await fn(a);
         return { content: [{ type: "text" as const, text: JSON.stringify(out) }], structuredContent: out };
       } catch (e) {
         return { isError: true, content: [{ type: "text" as const, text: (e as Error).message }] };
       }
     });
+  };
   const safeMenu = (rid: string) => s.dishes.filter(d => d.restaurantId === rid && !violations(u.profile, d).length);
 
   tool("search_restaurants", "Open restaurants in the user's city with matching dishes safe for this user",
@@ -49,7 +52,7 @@ function build(u: s.User) {
       if (!s.rest(a.restaurantId)) throw new Error("RESTAURANT_NOT_FOUND");
       return { dishes: safeMenu(a.restaurantId).map(out) };
     });
-  tool("add_to_cart", "Set the quantity of a dish; 0 removes it", { dishId: z.string(), qty: z.number().int().min(0).max(50) }, cartShape, a => {
+  tool("add_to_cart", "Set the quantity of a dish; 0 removes it", { dishId: z.string(), qty: z.number().int().min(0).max(50) }, cartShape, async a => {
     const dish = s.dishes.find(d => d.id === a.dishId);
     if (!dish) throw new Error("DISH_NOT_FOUND");
     if (a.qty > 0) {
@@ -61,6 +64,7 @@ function build(u: s.User) {
     }
     u.lines = u.lines.filter(l => l.dish.id !== dish.id);
     if (a.qty > 0) u.lines.push({ dish, qty: a.qty });
+    await s.saveCart(u);
     return view(u);
   });
   tool("view_cart", "Show the cart", {}, cartShape, () => view(u));
@@ -70,16 +74,17 @@ function build(u: s.User) {
   tool("place_order", "Only after the user says yes. Above Rs 2000, ask a second time, then set acknowledgeHighValue",
     { confirmationId: z.string(), acknowledgeHighValue: z.boolean().optional() },
     { orderId: z.string(), total: z.number() },
-    a => {
+    async a => {
       const { total } = confirmOrder(a.confirmationId, u.profile, s.cartOf(u), s.isOpen, a.acknowledgeHighValue);
-      const orderId = s.createOrder(u.id, total);
+      const orderId = await s.createOrder(u, total);
       u.lines = [];
+      await s.saveCart(u);
       return { orderId, total };
     });
-  tool("track_order", "Order status", { orderId: z.string() }, { status: z.string() }, a => ({ status: s.status(u.id, a.orderId) }));
+  tool("track_order", "Order status", { orderId: z.string() }, { status: z.string() }, async a => ({ status: await s.status(u.id, a.orderId) }));
   tool("cancel_order", "Cancel before preparation starts", { orderId: z.string() }, { status: z.string() },
-    a => { s.cancel(u.id, a.orderId); return { status: "CANCELLED" }; });
-  return m;
+    async a => { await s.cancel(u.id, a.orderId); return { status: "CANCELLED" }; });
+  return { m, ops };
 }
 
 export const app = express();
@@ -88,19 +93,66 @@ const Profile = z.object({
   diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]), allergens: z.array(z.string()),
   city: z.string(), budget: z.number().positive(),
 });
-app.post("/api/eval/token", (req, res) => {
+app.post("/api/eval/token", async (req, res) => {
   const p = Profile.safeParse(req.body);
   if (!p.success) return void res.status(400).json({ error: p.error.issues });
   const { city, ...profile } = p.data;
-  res.json({ token: s.createUser(profile, city) });
+  res.json({ token: await s.createUser(profile, city) });
 });
 app.all("/mcp", async (req, res) => {
-  const u = s.userFor(req.headers.authorization?.replace(/^Bearer /, "") ?? "");
+  const u = await s.userFor(req.headers.authorization?.replace(/^Bearer /, "") ?? "");
   if (!u) return void res.status(401).json({ error: "invalid token" });
   if (req.method !== "POST") return void res.status(405).end();
-  const server = build(u);
+  const server = build(u).m;
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => { transport.close(); server.close(); });
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
 });
+
+// REST commerce API. It runs the same operations as MCP, so the rules cannot drift.
+const bearer = (req: express.Request) => s.userFor(req.headers.authorization?.replace(/^Bearer /, "") ?? "");
+const Account = Profile.extend({ email: z.string().email(), password: z.string().min(8) });
+app.post("/api/auth/signup", async (req, res) => {
+  try {
+    const { email, password, city, ...profile } = Account.parse(req.body);
+    res.json({ token: await s.createUser(profile, city, { email, password }) });
+  } catch (e) { res.status(400).json({ error: (e as Error).message }); }
+});
+app.post("/api/auth/login", async (req, res) => {
+  try { res.json({ token: await s.login(String(req.body.email), String(req.body.password)) }); }
+  catch { res.status(401).json({ error: "BAD_LOGIN" }); }
+});
+app.route("/api/profile")
+  .get(async (req, res) => {
+    const u = await bearer(req);
+    if (!u) return void res.status(401).end();
+    res.json({ ...u.profile, city: u.address });
+  })
+  .put(async (req, res) => {
+    const u = await bearer(req), p = Profile.safeParse(req.body);
+    if (!u) return void res.status(401).end();
+    if (!p.success) return void res.status(400).json({ error: p.error.issues });
+    const { city, ...profile } = p.data;
+    await s.saveProfile(u.id, profile, city);
+    res.json(p.data);
+  });
+const route = (method: "get" | "post", path: string, op: string) =>
+  app[method](path, async (req, res) => {
+    const u = await bearer(req);
+    if (!u) return void res.status(401).end();
+    const { ops } = build(u);
+    const raw: any = { ...req.query, ...req.body, ...req.params };
+    for (const k of ["maxPrice", "minRating", "maxEtaMin", "minSpice"]) if (typeof raw[k] === "string") raw[k] = Number(raw[k]);
+    if (typeof raw.vegOnly === "string") raw.vegOnly = raw.vegOnly === "true";
+    try { res.json(await ops[op].fn(ops[op].input.parse(raw))); }
+    catch (e) { res.status(400).json({ error: (e as Error).message }); }
+  });
+route("get", "/api/restaurants", "search_restaurants");
+route("get", "/api/restaurants/:restaurantId/menu", "get_menu");
+route("get", "/api/cart", "view_cart");
+route("post", "/api/cart", "add_to_cart");
+route("post", "/api/orders/preview", "preview_order");
+route("post", "/api/orders", "place_order");
+route("get", "/api/orders/:orderId", "track_order");
+route("post", "/api/orders/:orderId/cancel", "cancel_order");

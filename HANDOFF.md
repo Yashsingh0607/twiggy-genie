@@ -11,11 +11,10 @@ TypeScript, Express, official MCP SDK (Streamable HTTP), Postgres (Neon), React 
 ## Assumptions to verify against the dataset README
 Dish fields (veg/egg/nonveg, jain, allergens), restaurant opening hours, the 40 intents format.
 
-- src/server.ts, src/store.ts: MCP /mcp with 8 tools, eval token; real dataset in data/, users and orders still in memory; ETA 3 min per km from city centre; is_open used, open_hours ignored (deadline Sun 27 Dec 11:59 PM)
+- src/server.ts, src/store.ts: MCP /mcp with 8 tools, eval token; real dataset in data/, users, carts and orders in Postgres (PGlite without DATABASE_URL); confirmations in memory; ETA 3 min per km from city centre; is_open used, open_hours ignored (deadline Sun 27 Dec 11:59 PM)
 
 ## Next, in order
-1. Postgres schema, sign up and log in, profile
-2. REST commerce API (menus, carts, orders); price filter and simulator exist in store.ts
+- DONE: db.ts, signup/login, profile, REST API (test/auth.test.ts)
 3. MCP: verify in MCP Inspector, deploy
 4. Genie agent and web UI (streaming, tool trace, cart panel)
 5. Evals (25+ intents), deploy, README, ARCHITECTURE.md
