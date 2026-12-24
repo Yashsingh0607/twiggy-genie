@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif;background:#eef3ee;color:#16211c}
+header{background:#1f5c45;color:#fff;padding:12px 20px;font-weight:700;font-size:20px}
+main{display:grid;grid-template-columns:1fr 300px;gap:20px;max-width:960px;margin:auto;padding:20px}
+@media(max-width:700px){main{grid-template-columns:1fr}}
+input,select,button{font:inherit;padding:9px 12px;border:1px solid #9fb3a7;border-radius:6px}button{background:#1f5c45;color:#fff;cursor:pointer}
+#auth{display:grid;gap:8px;max-width:340px;margin:24px auto;padding:0 16px}[hidden]{display:none!important}
+#log{height:65vh;overflow:auto}.me,.bot{padding:8px 12px;border-radius:12px;margin:8px 0;width:fit-content;max-width:85%;white-space:pre-wrap}
+.me{background:#f2b705;margin-left:auto}.bot{background:#fff}.tool{font-size:13px;color:#52665a}.bad{color:#c4321c}
+#bar{display:flex;gap:6px}#msg{flex:1;min-width:0}
+aside{background:#fff;padding:16px;border-top:6px dashed #1f5c45;align-self:start}.row{display:flex;justify-content:space-between;gap:8px}
+</style>
+<header>Twiggy Genie</header>
+<div id="auth">
+<input id="email" type="email" placeholder="Email"><input id="password" type="password" placeholder="Password, 8+ characters">
+<select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option></select>
+<select id="city"><option>Bengaluru<option>Mumbai<option>Delhi<option>Hyderabad<option>Chennai<option>Pune</select>
+<input id="allergens" placeholder="Allergies, comma separated"><input id="budget" type="number" value="500" aria-label="Default budget">
+<button id="signup">Sign up</button><button id="login">Log in</button><div id="err" class="bad"></div></div>
+<main id="app" hidden><section><div id="log"></div><div id="bar"><input id="msg" placeholder="Something spicy under 300"><button id="mic" aria-label="Speak">🎤</button><button id="send">Send</button></div></section>
+<aside><b>Your cart</b><div id="cart">Empty. Ask Genie for food.</div></aside></main>
+<script>
+const $=id=>document.getElementById(id);let token,busy,spoken;
+const add=(cls,t)=>{const d=document.createElement("div");d.className=cls;d.textContent=t;$("log").append(d);d.scrollIntoView();return d};
+const api=(p,body)=>fetch(p,{method:body?"POST":"GET",cache:"no-store",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:body&&JSON.stringify(body)});
+async function enter(path){
+ const r=await api(path,{email:$("email").value,password:$("password").value,diet:$("diet").value,city:$("city").value,budget:+$("budget").value,allergens:$("allergens").value.split(",").map(s=>s.trim()).filter(Boolean)});
+ if(!r.ok){$("err").textContent=path.endsWith("login")?"Wrong email or password.":"Sign up failed. Use a new email and 8+ character password.";return}
+ token=(await r.json()).token;$("auth").hidden=true;$("app").hidden=false;cart()}
+$("signup").onclick=()=>enter("/api/auth/signup");$("login").onclick=()=>enter("/api/auth/login");
+async function cart(){const r=await api("/api/cart");const c=await r.json();if(!r.ok){$("cart").textContent="Could not load the cart: "+(c.error||r.status);return}draw(c)}
+function draw(c){const el=$("cart");el.textContent=c.items.length?"":"Empty. Ask Genie for food.";
+ for(const[a,b]of [...c.items.map(i=>[i.qty+" × "+i.name,"₹"+i.qty*i.price]),...(c.items.length?[["Total","₹"+c.total]]:[])]){
+ const d=document.createElement("div");d.className="row";for(const t of[a,b]){const s=document.createElement("span");s.textContent=t;d.append(s)}el.append(d)}}
+async function read(r,on){const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
+ for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const p=buf.split("\n\n");buf=p.pop();for(const x of p)on(JSON.parse(x.slice(6)))}}
+async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("msg").value="";add("me",m);
+ try{await read(await api("/api/chat",{message:m}),({type,data})=>{
+  if(type==="tool"){add("tool"+(data.ok?"":" bad"),data.name+" "+JSON.stringify(data.args)+(data.ok?"":" blocked: "+data.error))}
+  if(type==="text"){add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
+  if(type==="cart")draw(data);
+  if(type==="order")track(data)})}catch{add("bot","Connection lost. Try again.")}
+ busy=false}
+async function track(id){const line=add("bot","Tracking order…");read(await api("/api/track/"+id),({data})=>line.textContent="Order status: "+data.replaceAll("_"," ").toLowerCase())}
+$("send").onclick=()=>{spoken=false;send()};$("msg").onkeydown=e=>{if(e.key==="Enter"){spoken=false;send()}};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)$("mic").hidden=true;else $("mic").onclick=()=>{const r=new SR();r.lang="en-IN";r.onresult=e=>{$("msg").value=e.results[0][0].transcript;spoken=true;send()};r.start()};
+</script>

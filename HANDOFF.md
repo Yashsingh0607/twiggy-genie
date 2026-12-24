@@ -16,7 +16,7 @@ Dish fields (veg/egg/nonveg, jain, allergens), restaurant opening hours, the 40 
 ## Next, in order
 - DONE: db.ts, signup/login, profile, REST API (test/auth.test.ts)
 3. MCP: verify in MCP Inspector, deploy
-4. Genie agent and web UI (streaming, tool trace, cart panel)
+- DONE: agent.ts (Gemini, code-enforced yes, tracking SSE), public/index.html (chat, tool trace, cart, voice). TODO: token streaming, "your usual", group orders, time/weather suggestions
 5. Evals (25+ intents), deploy, README, ARCHITECTURE.md
 6. Bonus: Hinglish, voice, live tracking
 
