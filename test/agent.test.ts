@@ -16,7 +16,8 @@ test("agent orders only after the user says yes", async () => {
   const first = await say("dosa please");
   assert.match(first, /TOOL_NOT_ALLOWED|Place the order/);
   assert.doesNotMatch(first, /"order"/);
-  assert.match(await say("yes"), /"type":"order"/);
+  assert.match(first, /Why this is safe|TOOL_NOT_ALLOWED/);
+  assert.match(await say("हाँ"), /"type":"order"/);
   srv.close();
 });
 

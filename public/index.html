@@ -53,8 +53,9 @@ main{max-width:1280px;grid-template-columns:minmax(0,1fr) 380px;align-items:star
 body:not(.in) header{display:none}*{min-width:0}@media(max-width:900px){header{padding:10px 14px;gap:8px}#nav{flex-basis:100%}#nav #search{flex-basis:100%;min-width:0}#extra{grid-template-columns:1fr}}
 .pic{height:130px;overflow:hidden}.pic img,.thumb img{width:100%;height:100%;object-fit:cover}
 .thumb{width:44px;height:44px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:#ffe8d1;font-size:22px}
+.safecard{background:#ecf7ec!important;color:#1e6b2a;border:1px solid #bfe3c2}
 </style>
-<header><span class="logo">🍜 Twiggy</span><div id="nav">📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select><input id="search" placeholder="Search for a dish, like biryani or dosa"><button id="logout" class="add">Log out</button></div></header>
+<header><span class="logo">🍜 Twiggy</span><div id="nav">📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select><input id="search" placeholder="Search for a dish, like biryani or dosa"><select id="lang" aria-label="Language"><option value="">Auto<option>English<option>Hinglish<option value="Hindi">हिन्दी (Delhi)<option value="Marathi">मराठी (Mumbai, Pune)<option value="Tamil">தமிழ் (Chennai)<option value="Telugu">తెలుగు (Hyderabad)<option value="Kannada">ಕನ್ನಡ (Bengaluru)</select><button id="logout" class="add">Log out</button></div></header>
 <div id="auth"><img id="art" src="hero.jpg" alt="Twiggy: Good food, smarter choice. Tell Genie what you are craving. 6 cities, 3000+ dishes.">
 <div id="panel" class="signin"><div id="tabs"><button id="tabin" type="button">Sign In</button><button id="tabup" type="button">Sign Up</button></div>
 <h2 id="welcome">Welcome back!</h2>
@@ -89,9 +90,10 @@ function draw(c){const box=$("cart");box.textContent=c.items.length?"":"Empty. A
 async function read(r,on){const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const p=buf.split("\n\n");buf=p.pop();for(const x of p)on(JSON.parse(x.slice(6)))}}
 async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("genie").classList.add("thinking");$("tries").hidden=true;$("msg").value="";add("me",m);
- let live;try{await read(await api("/api/chat",{message:m}),({type,data})=>{
+ let live;try{await read(await api("/api/chat",{message:m,lang:$("lang").value}),({type,data})=>{
   if(type==="tool"){add("tool"+(data.ok?"":" bad"),(LABEL[data.name]||data.name)+(data.ok?"":" — not allowed: "+data.error.replaceAll("_"," ").toLowerCase())+" · "+data.name).title=JSON.stringify(data.args)}
   if(type==="note"){add("bot bad",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
+  if(type==="safe")add("bot safecard",data);if(type==="note2")add("bot",data);
   if(type==="delta"){live=live||add("bot","");live.textContent+=data;$("log").scrollTop=1e9}
   if(type==="text"){if(live){live.textContent=data;live=null}else add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
   if(type==="cart")draw(data);
@@ -100,7 +102,7 @@ async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true
 async function track(id){const line=add("bot","Tracking order…");read(await api("/api/track/"+id),({data})=>line.textContent="Order status: "+data.replaceAll("_"," ").toLowerCase())}
 $("send").onclick=()=>{spoken=false;send()};$("msg").onkeydown=e=>{if(e.key==="Enter"){spoken=false;send()}};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR)$("mic").hidden=true;else $("mic").onclick=()=>{const r=new SR();r.lang="en-IN";r.onresult=e=>{$("msg").value=e.results[0][0].transcript;spoken=true;send()};r.start()};
+if(!SR)$("mic").hidden=true;else $("mic").onclick=()=>{const r=new SR();r.lang={Hindi:"hi-IN",Hinglish:"hi-IN",Marathi:"mr-IN",Tamil:"ta-IN",Telugu:"te-IN",Kannada:"kn-IN"}[$("lang").value]||"en-IN";r.onresult=e=>{$("msg").value=e.results[0][0].transcript;spoken=true;send()};r.start()};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls||"";if(text!=null)e.textContent=text;return e};
 const icon=n=>/biryani|rice/i.test(n)?"🍛":/dosa|idli/i.test(n)?"🥞":/pizza/i.test(n)?"🍕":/noodle|manchurian/i.test(n)?"🍜":/burger/i.test(n)?"🍔":/jamun|brownie|custard|rasmalai/i.test(n)?"🍨":"🍲";
 const slug=n=>n.split(" (")[0].toLowerCase().replaceAll(" ","-");
