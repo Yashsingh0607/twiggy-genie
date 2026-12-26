@@ -49,7 +49,7 @@ aside{display:grid;gap:14px;align-content:start}.box{background:#fff;border-radi
 <div class="row"><div id="who"><span class="avatar"><svg viewBox="0 0 64 64" width="56" height="56" role="img" aria-label="Genie"><path d="M32 62q-4-8 6-12-20 2-20-14h28q0 18-14 26z" fill="#4dabf7"/><circle cx="32" cy="26" r="16" fill="#74c0fc"/><path d="M15 21q17-24 34 0z" fill="#d9480f"/><circle cx="32" cy="10" r="4" fill="#ffd43b"/><g class="eyes" fill="#1c3a52"><circle cx="26" cy="27" r="2.5"/><circle cx="38" cy="27" r="2.5"/></g><path d="M25 33q7 7 14 0" fill="none" stroke="#1c3a52" stroke-width="2.5" stroke-linecap="round"/></svg></span><div><b>Genie</b><div class="small">Your food ordering assistant</div></div></div>
 <span><button id="help" class="add">How it works</button> <button id="newchat" class="add">New chat</button></span></div>
 <div id="guide"><b>Order in 3 steps</b><ol><li>Tell Genie what you want, by typing or the mic.</li><li>Check the preview and cart. Change anything, like "make it two".</li><li>Reply "yes". Nothing is ordered before that.</li></ol><button id="gotit">Got it</button></div>
-<div id="log"></div><div id="tries"></div>
+<div id="log"></div><div id="mine" class="small"></div><div id="tries"></div>
 <div id="bar"><input id="msg" placeholder="Ask for food"><button id="mic" aria-label="Speak">🎤</button><button id="send">Send</button></div></section>
 <aside><div class="box"><div class="row"><b>🛒 Your cart</b><button id="clear" class="add">Clear</button></div><div id="cart">Empty. Add a dish.</div><button id="checkout" style="width:100%;margin-top:10px">Checkout</button><div id="confirm"></div><button id="invite" class="add" style="margin-top:8px">👥 Order with friends</button><div id="link" class="small" style="overflow-wrap:anywhere"></div></div></aside>
 <section id="browse"><h2>Or browse restaurants</h2><input id="search" placeholder="Search for a dish, like biryani or dosa"><div id="filters"><label>📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select></label><select id="type" aria-label="Restaurant type"><option value="">All cuisines<option>Biryani<option>Chinese<option>Desserts<option>Healthy<option>North Indian<option>Seafood<option>South Indian<option>Street Food</select><select id="price" aria-label="Price"><option value="">Any price<option value="150">Under ₹150<option value="300">Under ₹300<option value="500">Under ₹500</select><label><input id="veg" type="checkbox"> Veg only</label></div><div id="chips"></div><div id="list"></div></section></main>
@@ -60,7 +60,7 @@ const api=(p,body)=>fetch(p,{method:body?"POST":"GET",cache:"no-store",headers:{
 async function enter(path){
  const r=await api(path,{email:$("email").value,password:$("password").value,diet:$("diet").value,city:$("city").value,budget:+$("budget").value,allergens:$("allergens").value.split(",").map(s=>s.trim()).filter(Boolean)});
  if(!r.ok){$("err").textContent=path.endsWith("login")?"Wrong email or password.":"Sign up failed. Use a new email and 8+ character password.";return}
- token=(await r.json()).token;$("auth").hidden=true;$("app").hidden=false;cart();api("/api/profile").then(r=>r.json()).then(p=>{$("place").value=p.city});browse()}
+ token=(await r.json()).token;$("auth").hidden=true;$("app").hidden=false;cart();api("/api/profile").then(r=>r.json()).then(p=>{$("place").value=p.city;$("mine").textContent=p.allergens.length?"🛡️ Your allergies: "+p.allergens.join(", ")+". Unsafe dishes are hidden.":""});browse()}
 $("signup").onclick=()=>enter("/api/auth/signup");$("login").onclick=()=>enter("/api/auth/login");
 async function cart(){const r=await api("/api/cart");const c=await r.json();if(!r.ok){$("cart").textContent="Could not load the cart: "+(c.error||r.status);return}draw(c)}
 function draw(c){const el=$("cart");el.textContent=c.items.length?"":"Empty. Add a dish.";
@@ -71,6 +71,7 @@ async function read(r,on){const rd=r.body.pipeThrough(new TextDecoderStream()).g
 async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("genie").classList.add("thinking");$("tries").hidden=true;$("msg").value="";add("me",m);
  let live;try{await read(await api("/api/chat",{message:m}),({type,data})=>{
   if(type==="tool"){add("tool"+(data.ok?"":" bad"),(LABEL[data.name]||data.name)+(data.ok?"":" — not allowed: "+data.error.replaceAll("_"," ").toLowerCase())+" · "+data.name).title=JSON.stringify(data.args)}
+  if(type==="note"){add("bot bad",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
   if(type==="delta"){live=live||add("bot","");live.textContent+=data;$("log").scrollTop=1e9}
   if(type==="text"){if(live){live.textContent=data;live=null}else add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
   if(type==="cart")draw(data);

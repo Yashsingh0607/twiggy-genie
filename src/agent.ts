@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { app } from "./server.ts";
 import { userFor, status, saveProfile, dishes, rest, centre, type User } from "./store.ts";
 import { q } from "./db.ts";
-import { norm, violations } from "./guardrails.ts";
+import { norm, violations, type Profile } from "./guardrails.ts";
 
 export const llm = {
   usage: { input: 0, output: 0 },
@@ -75,6 +75,18 @@ const FREE = /\b(peanut|nut|dairy|lactose|gluten|egg|soy|shellfish)[- ]free\b/gi
 export const saidAllergens = (m: string) => [...m.matchAll(SAID), ...m.matchAll(FREE)]
   .flatMap(x => x[0].match(new RegExp(`\\b${WORD}\\b`, "gi")) ?? [])
   .flatMap(w => /^nuts?$/i.test(w) ? ["peanut", "tree_nut"] : [norm(w)]);
+
+// Warn when every dish matching a word the user typed contains one of their allergens.
+export function allergyWarnings(message: string, profile: Profile): string[] {
+  const words = message.toLowerCase().replace(SAID, " ").replace(FREE, " ").match(/[a-z]{4,}/g) ?? [];
+  return [...new Set(words)].flatMap(word => {
+    const found = dishes.filter(d => d.name.toLowerCase().split(/[^a-z]+/).includes(word));
+    const hits = found.map(d => violations(profile, d).filter(v => v.startsWith("allergen: ")));
+    if (!found.length || hits.some(h => !h.length)) return [];
+    const what = [...new Set(hits.flat().map(h => h.slice(10).replace("_", " ")))].join(", ");
+    return [`⚠️ Allergy warning: ${word} dishes here are unsafe for you (${what}), so I won't add them.`];
+  });
+}
 
 interface Session { contents: any[]; pending?: { id: string; total: number; high: boolean; asked: boolean } }
 const sessions = new Map<string, Session>();
@@ -208,6 +220,7 @@ app.post("/api/chat", async (req, res) => {
     await saveProfile(user.id, user.profile, user.address);
     emit("text", `Saved to your allergies: ${fresh.join(", ")}.`);
   }
+  for (const warning of allergyWarnings(message, user.profile)) emit("note", warning);
   await chat(token, `http://127.0.0.1:${req.socket.localPort}`, s, message,
     { ...user.profile, city: user.address, ...await context(user) }, emit);
   res.end();
