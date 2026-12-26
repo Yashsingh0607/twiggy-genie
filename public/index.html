@@ -51,6 +51,8 @@ main{max-width:1280px;grid-template-columns:minmax(0,1fr) 380px;align-items:star
 #msg{border-radius:999px}#mic,#send{border-radius:999px}#tries button{border-radius:999px;color:#f4600c}
 @media(max-width:900px){#auth,main{grid-template-columns:minmax(0,1fr)}aside{grid-column:1;grid-row:auto;position:static}header{position:static}}
 body:not(.in) header{display:none}*{min-width:0}@media(max-width:900px){header{padding:10px 14px;gap:8px}#nav{flex-basis:100%}#nav #search{flex-basis:100%;min-width:0}#extra{grid-template-columns:1fr}}
+.pic{height:130px;overflow:hidden}.pic img,.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb{width:44px;height:44px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:#ffe8d1;font-size:22px}
 </style>
 <header><span class="logo">🍜 Twiggy</span><div id="nav">📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select><input id="search" placeholder="Search for a dish, like biryani or dosa"><button id="logout" class="add">Log out</button></div></header>
 <div id="auth"><img id="art" src="hero.jpg" alt="Twiggy: Good food, smarter choice. Tell Genie what you are craving. 6 cities, 3000+ dishes.">
@@ -101,7 +103,12 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR)$("mic").hidden=true;else $("mic").onclick=()=>{const r=new SR();r.lang="en-IN";r.onresult=e=>{$("msg").value=e.results[0][0].transcript;spoken=true;send()};r.start()};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls||"";if(text!=null)e.textContent=text;return e};
 const icon=n=>/biryani|rice/i.test(n)?"🍛":/dosa|idli/i.test(n)?"🥞":/pizza/i.test(n)?"🍕":/noodle|manchurian/i.test(n)?"🍜":/burger/i.test(n)?"🍔":/jamun|brownie|custard|rasmalai/i.test(n)?"🍨":"🍲";
-function dishRow(d){const r=el("div","row"),b=el("button","add","ADD");r.append(el("span","",d.name+" · ₹"+d.price),b);
+const slug=n=>n.split(" (")[0].toLowerCase().replaceAll(" ","-");
+const kind=n=>/biryani/i.test(n)?"biryani":/pizza/i.test(n)?"pizza":/roll|wrap/i.test(n)?"wrap":/rice|noodle|khichdi/i.test(n)?"rice":/paneer|curry|masala$|josh|makhani|butter chicken/i.test(n)&&!/dosa/i.test(n)?"paneer":"";
+// Uses food/<dish-name>.jpg if present, then a category picture, then an emoji.
+function photo(n,cls){const box=el("div",cls,icon(n)),img=new Image(),list=["food/"+slug(n)+".jpg",...(kind(n)?["food/"+kind(n)+".jpg"]:[])];
+ img.alt="";img.onload=()=>{box.textContent="";box.append(img)};img.onerror=()=>{if(list.length)img.src=list.shift()};img.src=list.shift();return box}
+function dishRow(d){const r=el("div","row"),b=el("button","add","ADD"),t=el("span","",d.name+" · ₹"+d.price);t.style.flex=1;r.append(photo(d.name,"thumb"),t,b);
  b.onclick=async()=>{const have=(await(await api("/api/cart")).json()).items.find(i=>i.dishId===d.dishId);
   const res=await api("/api/cart",{dishId:d.dishId,qty:(have?have.qty:0)+1}),j=await res.json();$("confirm").textContent=res.ok?"":j.error;if(res.ok)draw(j)};return r}
 async function browse(q=$("search").value.trim()){
@@ -111,7 +118,7 @@ async function browse(q=$("search").value.trim()){
  for(const r of j.restaurants){const c=el("div","card"),body=el("div","body"),head=el("div","row"),info=el("div","small",r.cuisine+" · "+r.etaMin+" min"),menu=el("button","add","Full menu");
   head.append(el("b","",r.name),el("span","tag","★ "+r.rating));body.append(head,info,...r.matches.map(dishRow),menu);
   menu.onclick=async()=>{const m=await(await api("/api/restaurants/"+r.restaurantId+"/menu")).json();menu.replaceWith(...m.dishes.filter(d=>!r.matches.some(x=>x.dishId===d.dishId)).map(dishRow))};
-  c.append(el("div","pic",icon(r.matches[0].name)),body);list.append(c)}}
+  c.append(photo(r.matches[0].name,"pic"),body);list.append(c)}}
 for(const n of["All","Biryani","Dosa","Paneer","Noodles","Pizza","Gulab Jamun"]){const b=el("button","",n);b.onclick=()=>{$("search").value=n==="All"?"":n;for(const x of $("chips").children)x.classList.toggle("on",x===b);browse()};$("chips").append(b)}
 $("search").onchange=()=>browse();for(const id of["type","price","veg"])$(id).onchange=()=>browse();
 $("place").onchange=async()=>{const p=await(await api("/api/profile")).json();
@@ -134,4 +141,11 @@ $("saveme").onclick=async()=>{if(busy)return;const p=await(await api("/api/profi
  if(!confirm("Save these allergies? Only what is listed is blocked: "+(p.allergens.join(", ")||"nothing")))return;
  const r=await fetch("/api/profile",{method:"PUT",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify(p)});
  if(!r.ok)return;$("editor").hidden=true;showMine(p);$("newchat").click();browse()};
+const greet=()=>add("bot","Hi, I'm Genie 🧞 What would you like to eat?");greet();
+$("gotit").onclick=()=>$("guide").hidden=true;$("help").onclick=()=>$("guide").hidden=!$("guide").hidden;
+for(const t of["Something spicy under 300","My usual","What should I eat now?","Kuch teekha 300 ke andar"]){const b=el("button","add",t);b.onclick=()=>{$("msg").value=t;spoken=false;send()};$("tries").append(b)}
+$("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset",{});if(!r.ok)return;$("log").textContent="";$("confirm").textContent="";$("tries").hidden=false;greet()};
+$("clear").onclick=async()=>{if(busy)return;const c=await(await api("/api/cart")).json();for(const i of c.items)await api("/api/cart",{dishId:i.dishId,qty:0});$("confirm").textContent="";cart()};
+let watching;$("invite").onclick=async()=>{const r=await api("/api/group",{});if(!r.ok)return;const url=location.origin+"/group.html?code="+(await r.json()).code;
+ $("link").textContent="Add one dish, then share (valid 1 hour): "+url;navigator.clipboard?.writeText(url).catch(()=>{});clearInterval(watching);watching=setInterval(cart,5000)};
 </script>

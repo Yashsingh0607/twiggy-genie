@@ -37,3 +37,22 @@ test("a high value order needs two yeses in Genie", async () => {
   assert.match(await say("yes"), /"type":"order"/);
   srv.close();
 });
+
+test("yes to switching restaurants adds the dish that was asked about", async () => {
+  const srv = app.listen(0);
+  const base = `http://127.0.0.1:${(srv.address() as any).port}`;
+  const headers: any = { "content-type": "application/json" };
+  const post = (p: string, b: object) => fetch(base + p, { method: "POST", headers, body: JSON.stringify(b) });
+  const { token } = await (await post("/api/eval/token", { diet: "nonveg", allergens: [], city: "Bengaluru", budget: 5000 })).json() as any;
+  headers.authorization = `Bearer ${token}`;
+  const found = (await (await fetch(base + "/api/restaurants", { headers })).json() as any).restaurants;
+  const [first, other] = [found[0].matches[0], found[1].matches[0]];
+  await post("/api/cart", { dishId: first.dishId, qty: 1 });
+  llm.call = async () => ({ role: "model", parts: [{ functionCall: { name: "add_to_cart", args: { dishId: other.dishId, qty: 1 } } }] });
+  const say = async (message: string) => (await post("/api/chat", { message })).text();
+  assert.match(await say("add that one"), /clear it/);
+  assert.match(await say("yes"), /Place the order/);
+  const cart = await (await fetch(base + "/api/cart", { headers })).json() as any;
+  assert.deepEqual(cart.items.map((i: any) => i.dishId), [other.dishId]);
+  srv.close();
+});

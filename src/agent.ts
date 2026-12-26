@@ -88,7 +88,7 @@ export function allergyWarnings(message: string, profile: Profile): string[] {
   });
 }
 
-interface Session { contents: any[]; pending?: { id: string; total: number; high: boolean; asked: boolean } }
+interface Session { contents: any[]; swap?: any; pending?: { id: string; total: number; high: boolean; asked: boolean } }
 const sessions = new Map<string, Session>();
 type Emit = (type: string, data: unknown) => void;
 
@@ -125,6 +125,17 @@ async function chat(token: string, base: string, s: Session, message: string, pr
       return say(`Order placed. Total ₹${o.total}.`);
     }
     s.pending = undefined; // any other message cancels the old preview
+    // "Yes" to switching restaurants is carried out in code, with exactly the dish that was asked about.
+    const swap = s.swap;
+    s.swap = undefined;
+    if (swap && YES.test(message)) {
+      for (const i of (await run("view_cart")).items ?? []) await run("add_to_cart", { dishId: i.dishId, qty: 0 });
+      const added = await run("add_to_cart", swap);
+      const view = added.error ? added : await run("preview_order");
+      if (view.error) return say(`I couldn't add it (${view.error}).`);
+      s.pending = { id: view.confirmationId, total: view.total, high: view.highValue } as any;
+      return say(`${view.items.map((i: any) => `${i.qty} × ${i.name} (₹${i.price})`).join(", ")}. Total ₹${view.total}. Place the order? (yes/no)`);
+    }
     const tools = (await mcp.listTools()).tools.filter(t => t.name !== "place_order")
       .map(t => ({ name: t.name, description: t.description, parametersJsonSchema: t.inputSchema }));
     for (let step = 0; step < 8; step++) {
@@ -139,6 +150,7 @@ async function chat(token: string, base: string, s: Session, message: string, pr
         if (clash) { parts.push({ functionResponse: { id: f.id, name: f.name, response: { error: "SKIPPED: ask the user first" } } }); continue; }
         const out = tools.some(t => t.name === f.name) ? await run(f.name, f.args) : { error: "TOOL_NOT_ALLOWED" };
         clash = !!out.error?.startsWith("MULTIPLE_RESTAURANTS");
+        if (clash) s.swap = f.args;
         if (f.name === "preview_order" && !out.error && out.total > limit) {
           parts.push({ functionResponse: { id: f.id, name: f.name, response: { error: `OVER_STATED_BUDGET: total ${out.total}, limit ${limit}. Choose something cheaper.` } } });
           continue;
