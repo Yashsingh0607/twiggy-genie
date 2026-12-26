@@ -152,6 +152,17 @@ $("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset
 $("clear").onclick=async()=>{if(busy)return;const c=await(await api("/api/cart")).json();for(const i of c.items)await api("/api/cart",{dishId:i.dishId,qty:0});$("confirm").textContent="";cart()};
 let watching;$("invite").onclick=async()=>{const r=await api("/api/group",{});if(!r.ok)return;const url=location.origin+"/group.html?code="+(await r.json()).code;
  $("link").textContent="Add one dish, then share (valid 1 hour): "+url;navigator.clipboard?.writeText(url).catch(()=>{});clearInterval(watching);watching=setInterval(cart,5000)};
-const HELLO={English:"Sure, I will reply in English.",Hinglish:"Theek hai, ab Hinglish mein baat karte hain.",Hindi:"ठीक है, अब हिन्दी में बात करते हैं।",Marathi:"ठीक आहे, आता मराठीत बोलूया.",Tamil:"சரி, இனி தமிழில் பேசலாம்.",Telugu:"సరే, ఇక తెలుగులో మాట్లాడుదాం.",Kannada:"ಸರಿ, ಇನ್ನು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡೋಣ."};
-$("lang").onchange=()=>{if(HELLO[$("lang").value])add("bot",HELLO[$("lang").value])};
+// [greeting, guide title, step 1, step 2, step 3, button]
+const TEXT={
+ English:["Hi, I'm Genie 🧞 What would you like to eat?","Order in 3 steps","Tell Genie what you want, by typing or the mic.","Check the preview and cart. Change anything, like \"make it two\".","Reply \"yes\". Nothing is ordered before that.","Got it"],
+ Hinglish:["Hi, main Genie hoon 🧞 Kya khana chahenge?","3 steps mein order","Type karke ya mic se batayein.","Preview aur cart check karein. Kuch bhi badal sakte hain.","\"yes\" likhein. Usse pehle kuch order nahi hota.","Theek hai"],
+ Hindi:["नमस्ते, मैं Genie हूँ 🧞 आप क्या खाना चाहेंगे?","3 आसान कदम","टाइप करके या माइक से बताइए।","प्रीव्यू और कार्ट देखिए।","\"हाँ\" लिखिए। उससे पहले कुछ ऑर्डर नहीं होता।","ठीक है"],
+ Marathi:["नमस्कार, मी Genie 🧞 तुम्हाला काय खायला आवडेल?","3 सोप्या पायऱ्या","टाइप करून किंवा माइकने सांगा.","प्रीव्ह्यू आणि कार्ट तपासा.","\"होय\" लिहा. त्याआधी काहीही ऑर्डर होत नाही.","ठीक आहे"],
+ Tamil:["வணக்கம், நான் Genie 🧞 என்ன சாப்பிட விரும்புகிறீர்கள்?","3 எளிய படிகள்","தட்டச்சு அல்லது மைக் மூலம் சொல்லுங்கள்.","முன்னோட்டத்தையும் கார்ட்டையும் பாருங்கள்.","\"ஆம்\" என்று எழுதுங்கள். அதற்கு முன் ஆர்டர் ஆகாது.","சரி"],
+ Telugu:["నమస్కారం, నేను Genie 🧞 ఏం తినాలనుకుంటున్నారు?","3 సులభమైన దశలు","టైప్ చేయండి లేదా మైక్‌లో చెప్పండి.","ప్రివ్యూ, కార్ట్ చూడండి.","\"అవును\" అని రాయండి. అంతకు ముందు ఆర్డర్ కాదు.","సరే"],
+ Kannada:["ನಮಸ್ಕಾರ, ನಾನು Genie 🧞 ಏನು ತಿನ್ನಲು ಬಯಸುತ್ತೀರಿ?","3 ಸುಲಭ ಹಂತಗಳು","ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಮೈಕ್‌ನಲ್ಲಿ ಹೇಳಿ.","ಪ್ರಿವ್ಯೂ ಮತ್ತು ಕಾರ್ಟ್ ನೋಡಿ.","\"ಹೌದು\" ಎಂದು ಬರೆಯಿರಿ. ಅದಕ್ಕೂ ಮೊದಲು ಆರ್ಡರ್ ಆಗುವುದಿಲ್ಲ.","ಸರಿ"]};
+function welcome(){const t=TEXT[$("lang").value]||TEXT.English;$("guide").querySelector("b").textContent=t[1];
+ $("guide").querySelectorAll("li").forEach((li,i)=>li.textContent=t[2+i]);$("gotit").textContent=t[5];$("log").textContent="";add("bot",t[0])}
+$("lang").onchange=async()=>{if(busy)return;const r=await api("/api/chat/reset",{});if(!r.ok)return;$("confirm").textContent="";$("tries").hidden=false;welcome()};
+$("newchat").onclick=$("lang").onchange;
 </script>
