@@ -6,7 +6,7 @@ const TTL_MS = 10 * 60_000;
 
 export interface Line { dish: Dish; qty: number }
 export interface Cart { userId: string; address: string; lines: Line[] }
-interface Pending { userId: string; hash: string; expires: number }
+interface Pending { userId: string; hash: string; expires: number; asked?: boolean }
 const pending = new Map<string, Pending>(); // move to a DB table with atomic delete
 
 export function check(p: Profile, c: Cart, isOpen: (id: string) => boolean) {
@@ -43,7 +43,13 @@ export function confirmOrder(
   if (x.expires <= now) { pending.delete(id); throw new Error("EXPIRED_CONFIRMATION"); }
   if (x.hash !== hashCart(c)) throw new Error("CART_CHANGED");
   const total = check(p, c, isOpen); // profile or opening status may have changed
-  if (total > HIGH_VALUE && !ackHighValue) throw new Error("HIGH_VALUE_NEEDS_ACK");
+  // Above the limit, one call is never enough: the first returns a second id.
+  if (total > HIGH_VALUE && !(x.asked && ackHighValue)) {
+    pending.delete(id);
+    const next = randomUUID();
+    pending.set(next, { ...x, asked: true });
+    throw new Error(`HIGH_VALUE_NEEDS_ACK: ask the user again, then call place_order with confirmationId ${next} and acknowledgeHighValue true`);
+  }
   pending.delete(id); // single use
   return { total };
 }

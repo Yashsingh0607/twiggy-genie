@@ -72,7 +72,7 @@ function build(u: s.User) {
   tool("preview_order", "Show this to the user and get a yes before place_order", {},
     { ...cartShape, confirmationId: z.string(), overBudget: z.boolean(), highValue: z.boolean() },
     () => ({ ...view(u), ...previewOrder(u.profile, s.cartOf(u), s.isOpen) }));
-  tool("place_order", "Only after the user says yes. Above Rs 2000, ask a second time, then set acknowledgeHighValue",
+  tool("place_order", "Only after the user says yes. Above Rs 2000 the first call returns a new confirmationId: ask the user again, then call with it and acknowledgeHighValue",
     { confirmationId: z.string(), acknowledgeHighValue: z.boolean().optional() },
     { orderId: z.string(), total: z.number() },
     async a => {
