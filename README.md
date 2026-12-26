@@ -41,3 +41,4 @@ The eval does not check spiciness, delivery time or the quality of alternatives.
 - Group links last 1 hour and reset on restart. Shared dishes must suit both the friend and the host.
 - Gemini quotas can delay or fail chat replies. The MCP server does not use Gemini.
 - Diet and allergy blocks cannot be overridden, including when ordering for someone else.
+- Replies can be in Hindi, Marathi, Tamil, Telugu or Kannada. Allergies typed in chat are detected only in English phrasing.
