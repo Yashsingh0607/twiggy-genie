@@ -57,3 +57,17 @@ test("yes to switching restaurants adds the dish that was asked about", async ()
   assert.deepEqual(cart.items.map((i: any) => i.dishId), [other.dishId]);
   srv.close();
 });
+
+test("a missing dish is never silently replaced", async () => {
+  const srv = app.listen(0);
+  const base = `http://127.0.0.1:${(srv.address() as any).port}`;
+  const headers: any = { "content-type": "application/json" };
+  const post = (p: string, b: object) => fetch(base + p, { method: "POST", headers, body: JSON.stringify(b) });
+  const { token } = await (await post("/api/eval/token", { diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 })).json() as any;
+  headers.authorization = `Bearer ${token}`;
+  const script: any[] = [["search_restaurants", { dishName: "dhokla" }], ["add_to_cart", { dishId: "D0001", qty: 1 }]];
+  llm.call = async () => { const next = script.shift(); return { role: "model", parts: [next ? { functionCall: { name: next[0], args: next[1] } } : { text: "Pick one." }] }; };
+  await (await post("/api/chat", { message: "dhokla" })).text();
+  assert.equal(((await (await fetch(base + "/api/cart", { headers })).json()) as any).items.length, 0);
+  srv.close();
+});
