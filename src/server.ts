@@ -32,11 +32,12 @@ function build(u: s.User) {
   const safeMenu = (rid: string) => s.dishes.filter(d => d.restaurantId === rid && !violations(u.profile, d).length);
 
   tool("search_restaurants", "Open restaurants in the user's city with matching dishes safe for this user",
-    { cuisine: z.string().optional(), dishName: z.string().optional(), vegOnly: z.boolean().optional(), minSpice: z.number().optional(),
+    { restaurantName: z.string().optional(), cuisine: z.string().optional(), dishName: z.string().optional(), vegOnly: z.boolean().optional(), minSpice: z.number().optional(),
       maxPrice: z.number().optional(), minRating: z.number().optional(), maxEtaMin: z.number().optional() },
     { restaurants: z.array(z.object({ restaurantId: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), etaMin: z.number(), matches: z.array(dishOut) })) },
     a => ({ restaurants: s.restaurants
       .filter(r => r.open && s.sameCity(r, u.address) && r.rating >= (a.minRating ?? 0)
+        && (!a.restaurantName || r.name.toLowerCase().includes(a.restaurantName.toLowerCase()))
         && (!a.cuisine || r.cuisine.toLowerCase() === a.cuisine.toLowerCase()))
       .flatMap(r => {
         const m = safeMenu(r.id).filter(d => d.price <= (a.maxPrice ?? Infinity) && d.spice >= (a.minSpice ?? 0)
