@@ -40,3 +40,4 @@ The eval does not check spiciness, delivery time or the quality of alternatives.
 - Weather comes from Open-Meteo and is skipped if unavailable.
 - Group links last 1 hour and reset on restart. Shared dishes must suit both the friend and the host.
 - Gemini quotas can delay or fail chat replies. The MCP server does not use Gemini.
+- Diet and allergy blocks cannot be overridden, including when ordering for someone else.
