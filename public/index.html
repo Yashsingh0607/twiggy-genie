@@ -54,6 +54,8 @@ body:not(.in) header{display:none}*{min-width:0}@media(max-width:900px){header{p
 .pic{height:130px;overflow:hidden}.pic img,.thumb img{width:100%;height:100%;object-fit:cover}
 .thumb{width:44px;height:44px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:#ffe8d1;font-size:22px}
 .safecard{background:#ecf7ec!important;color:#1e6b2a;border:1px solid #bfe3c2}
+header{padding:8px 20px;gap:14px}.logo{font-size:22px}#nav{font-size:14px;font-weight:400}
+#nav select,#nav input,#nav button{font-size:14px;padding:6px 10px}#nav #search{max-width:520px}
 </style>
 <header><span class="logo">🍜 Twiggy</span><div id="nav">📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select><input id="search" placeholder="Search for a dish, like biryani or dosa"><select id="lang" aria-label="Language"><option value="">Auto<option>English<option>Hinglish<option value="Hindi">हिन्दी (Delhi)<option value="Marathi">मराठी (Mumbai, Pune)<option value="Tamil">தமிழ் (Chennai)<option value="Telugu">తెలుగు (Hyderabad)<option value="Kannada">ಕನ್ನಡ (Bengaluru)</select><button id="logout" class="add">Log out</button></div></header>
 <div id="auth"><img id="art" src="hero.jpg" alt="Twiggy: Good food, smarter choice. Tell Genie what you are craving. 6 cities, 3000+ dishes.">
@@ -150,4 +152,6 @@ $("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset
 $("clear").onclick=async()=>{if(busy)return;const c=await(await api("/api/cart")).json();for(const i of c.items)await api("/api/cart",{dishId:i.dishId,qty:0});$("confirm").textContent="";cart()};
 let watching;$("invite").onclick=async()=>{const r=await api("/api/group",{});if(!r.ok)return;const url=location.origin+"/group.html?code="+(await r.json()).code;
  $("link").textContent="Add one dish, then share (valid 1 hour): "+url;navigator.clipboard?.writeText(url).catch(()=>{});clearInterval(watching);watching=setInterval(cart,5000)};
+const HELLO={English:"Sure, I will reply in English.",Hinglish:"Theek hai, ab Hinglish mein baat karte hain.",Hindi:"ठीक है, अब हिन्दी में बात करते हैं।",Marathi:"ठीक आहे, आता मराठीत बोलूया.",Tamil:"சரி, இனி தமிழில் பேசலாம்.",Telugu:"సరే, ఇక తెలుగులో మాట్లాడుదాం.",Kannada:"ಸರಿ, ಇನ್ನು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡೋಣ."};
+$("lang").onchange=()=>{if(HELLO[$("lang").value])add("bot",HELLO[$("lang").value])};
 </script>

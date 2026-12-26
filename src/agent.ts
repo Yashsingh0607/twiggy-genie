@@ -147,7 +147,7 @@ async function chat(token: string, base: string, s: Session, message: string, pr
       .map(t => ({ name: t.name, description: t.description, parametersJsonSchema: t.inputSchema }));
     let notFound = false; // the dish they asked for does not exist, so nothing may be added this turn
     for (let step = 0; step < 8; step++) {
-      const content = await llm.call(`${SYSTEM}\nUser profile: ${JSON.stringify(profile)}`, s.contents, tools, t => emit("delta", t));
+      const content = await llm.call(`${SYSTEM}\nUser profile: ${JSON.stringify(profile)}${(profile as any).replyLanguage ? `\nIMPORTANT: write this reply in ${(profile as any).replyLanguage}, even if earlier messages used another language.` : ""}`, s.contents, tools, t => emit("delta", t));
       s.contents.push(content);
       const calls = content.parts.filter((x: any) => x.functionCall);
       if (!calls.length) return emit("text", content.parts.map((x: any) => x.thought ? "" : x.text ?? "").join(""));
