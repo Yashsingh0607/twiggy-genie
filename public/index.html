@@ -28,7 +28,14 @@ aside{display:grid;gap:14px;align-content:start}.box{background:#fff;border-radi
 #genie{min-width:0}#who{display:flex;gap:10px;align-items:center}
 .avatar{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#d9480f,#ffa94d)}
 #guide{background:#fff1e6;border-radius:12px;padding:12px;margin-top:10px}#tries{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-#tries button{background:#fff;color:#d9480f;font-weight:400;padding:5px 12px}#log{height:min(46vh,420px)}#browse{grid-column:1/-1}#search{margin-bottom:12px;width:100%}
+#tries button{background:#fff;color:#d9480f;font-weight:400;padding:5px 12px}#log{height:auto;min-height:90px;max-height:40vh}#browse{grid-column:1/-1}#search{margin-bottom:12px;width:100%}
+.avatar svg{animation:float 3s ease-in-out infinite}.eyes{transform-origin:32px 27px;animation:blink 4s infinite}
+.thinking .avatar svg{animation:float .7s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px)}}@keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+#snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+#snow i{position:absolute;top:-20px;font-style:normal;color:#74c0fc;opacity:.6;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,105vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#snow{display:none}.avatar svg,.eyes{animation:none!important}}
 </style>
 <header>🍽️ Twiggy</header>
 <div id="auth">
@@ -39,7 +46,7 @@ aside{display:grid;gap:14px;align-content:start}.box{background:#fff;border-radi
 <button id="signup">Sign up</button><button id="login">Log in</button><div id="err" class="bad"></div></div>
 <main id="app" hidden>
 <section class="box" id="genie">
-<div class="row"><div id="who"><span class="avatar">🧞</span><div><b>Genie</b><div class="small">Your food ordering assistant</div></div></div>
+<div class="row"><div id="who"><span class="avatar"><svg viewBox="0 0 64 64" width="56" height="56" role="img" aria-label="Genie"><path d="M32 62q-4-8 6-12-20 2-20-14h28q0 18-14 26z" fill="#4dabf7"/><circle cx="32" cy="26" r="16" fill="#74c0fc"/><path d="M15 21q17-24 34 0z" fill="#d9480f"/><circle cx="32" cy="10" r="4" fill="#ffd43b"/><g class="eyes" fill="#1c3a52"><circle cx="26" cy="27" r="2.5"/><circle cx="38" cy="27" r="2.5"/></g><path d="M25 33q7 7 14 0" fill="none" stroke="#1c3a52" stroke-width="2.5" stroke-linecap="round"/></svg></span><div><b>Genie</b><div class="small">Your food ordering assistant</div></div></div>
 <span><button id="help" class="add">How it works</button> <button id="newchat" class="add">New chat</button></span></div>
 <div id="guide"><b>Order in 3 steps</b><ol><li>Tell Genie what you want, by typing or the mic.</li><li>Check the preview and cart. Change anything, like "make it two".</li><li>Reply "yes". Nothing is ordered before that.</li></ol><button id="gotit">Got it</button></div>
 <div id="log"></div><div id="tries"></div>
@@ -61,13 +68,13 @@ function draw(c){const el=$("cart");el.textContent=c.items.length?"":"Empty. Add
  const d=document.createElement("div");d.className="row";for(const t of[a,b]){const s=document.createElement("span");s.textContent=t;d.append(s)}el.append(d)}}
 async function read(r,on){const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const p=buf.split("\n\n");buf=p.pop();for(const x of p)on(JSON.parse(x.slice(6)))}}
-async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("msg").value="";add("me",m);
+async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("genie").classList.add("thinking");$("msg").value="";add("me",m);
  try{await read(await api("/api/chat",{message:m}),({type,data})=>{
   if(type==="tool"){add("tool"+(data.ok?"":" bad"),(LABEL[data.name]||data.name)+(data.ok?"":" — not allowed: "+data.error.replaceAll("_"," ").toLowerCase())+" · "+data.name).title=JSON.stringify(data.args)}
   if(type==="text"){add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
   if(type==="cart")draw(data);
   if(type==="order")track(data)})}catch{add("bot","Connection lost. Try again.")}
- busy=false}
+ busy=false;$("genie").classList.remove("thinking")}
 async function track(id){const line=add("bot","Tracking order…");read(await api("/api/track/"+id),({data})=>line.textContent="Order status: "+data.replaceAll("_"," ").toLowerCase())}
 $("send").onclick=()=>{spoken=false;send()};$("msg").onkeydown=e=>{if(e.key==="Enter"){spoken=false;send()}};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -101,4 +108,9 @@ for(const t of["Something spicy under 300","My usual","What should I eat now?","
 const greet=()=>add("bot","Hi, I'm Genie 🧞 What would you like to eat?");greet();
 $("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset",{});if(!r.ok)return;$("log").textContent="";$("confirm").textContent="";greet()};
 $("clear").onclick=async()=>{if(busy)return;const c=await(await api("/api/cart")).json();for(const i of c.items)await api("/api/cart",{dishId:i.dishId,qty:0});$("confirm").textContent="";cart()};
+// Festive snow from 15 December to 5 January.
+const now=new Date();if((now.getMonth()===11&&now.getDate()>=15)||(now.getMonth()===0&&now.getDate()<=5)){
+ const snow=el("div");snow.id="snow";snow.setAttribute("aria-hidden","true");
+ for(let i=0;i<30;i++){const f=el("i","","❄");f.style.cssText="left:"+Math.random()*100+"%;font-size:"+(9+Math.random()*12)+"px;animation-duration:"+(7+Math.random()*8)+"s;animation-delay:-"+Math.random()*15+"s";snow.append(f)}
+ document.body.append(snow)}
 </script>
