@@ -79,6 +79,11 @@ async function chat(token: string, base: string, s: Session, message: string, pr
   const limit = Number(message.match(/\b(?:under|below|within)\s*(?:₹|rs\.?\s*)?(\d+)/i)?.[1] ?? Infinity);
   s.contents.push({ role: "user", parts: [{ text: message }] });
   try {
+    // A request with no food, taste or budget in it gets one question, decided in code.
+    if (/^\s*(i want |get me |order )?(something|anything)( (nice|good|tasty|to eat))?[\s.!]*$/i.test(message)) {
+      s.pending = undefined;
+      return say("Sure. What are you in the mood for, for example spicy, a dosa, Chinese or a dessert?");
+    }
     const p = s.pending;
     if (p && YES.test(message)) {
       if (p.high && !p.asked) { p.asked = true; return say(`This order is ₹${p.total}, above ₹2,000. Say yes once more to place it.`); }
@@ -98,8 +103,11 @@ async function chat(token: string, base: string, s: Session, message: string, pr
       if (!calls.length) return emit("text", content.parts.map((x: any) => x.text ?? "").join(""));
       const parts = [];
       let preview: any;
+      let clash = false;
       for (const { functionCall: f } of calls) {
+        if (clash) { parts.push({ functionResponse: { id: f.id, name: f.name, response: { error: "SKIPPED: ask the user first" } } }); continue; }
         const out = tools.some(t => t.name === f.name) ? await run(f.name, f.args) : { error: "TOOL_NOT_ALLOWED" };
+        clash = !!out.error?.startsWith("MULTIPLE_RESTAURANTS");
         if (f.name === "preview_order" && !out.error && out.total > limit) {
           parts.push({ functionResponse: { id: f.id, name: f.name, response: { error: `OVER_STATED_BUDGET: total ${out.total}, limit ${limit}. Choose something cheaper.` } } });
           continue;
@@ -109,6 +117,9 @@ async function chat(token: string, base: string, s: Session, message: string, pr
         parts.push({ functionResponse: { id: f.id, name: f.name, response: out } });
       }
       s.contents.push({ role: "user", parts });
+      // Never empty someone's cart to switch restaurants without asking.
+      if (parts.some((x: any) => x.functionResponse.response.error?.startsWith("MULTIPLE_RESTAURANTS")))
+        return say("Your cart has items from another restaurant. Should I clear it and add the new dish? (yes/no)");
       if (preview) {
         s.pending = { id: preview.confirmationId, total: preview.total, high: preview.highValue, asked: false };
         const list = preview.items.map((i: any) => `${i.qty} × ${i.name} (₹${i.price})`).join(", ");
@@ -143,6 +154,13 @@ const sse = (res: express.Response): Emit => {
   return (type, data) => res.write(`data: ${JSON.stringify({ type, data })}\n\n`);
 };
 app.use(express.static(fileURLToPath(new URL("../public", import.meta.url))));
+// New chat: forget the conversation and any pending preview. The cart is kept.
+app.post("/api/chat/reset", async (req, res) => {
+  const { user } = await auth(req);
+  if (!user) return void res.status(401).end();
+  sessions.delete(user.id);
+  res.json({ ok: true });
+});
 app.post("/api/chat", async (req, res) => {
   const { token, user } = await auth(req);
   if (!user) return void res.status(401).end();
