@@ -79,7 +79,8 @@ const WORD = "(?:peanuts?|groundnuts?|tree nuts?|nuts?|cashews?|kaju|almonds?|ba
 // Matches a whole list, such as "allergic to peanuts, dairy and soy".
 const SAID = new RegExp(`\\b(?:no|without|allergic to|allergy to)\\s+${WORD}\\b(?:\\s*(?:,|and|or|&)\\s*(?:(?:no|without)\\s+)?${WORD}\\b)*`, "gi");
 const FREE = /\b(peanut|nut|dairy|lactose|gluten|egg|soy|shellfish)[- ]free\b/gi;
-export const saidAllergens = (m: string) => [...m.matchAll(SAID), ...m.matchAll(FREE)]
+const HAVE = new RegExp(`\\b${WORD}\\s+allerg(?:y|ic)\\b`, "gi");
+export const saidAllergens = (m: string) => [...m.matchAll(SAID), ...m.matchAll(FREE), ...m.matchAll(HAVE)]
   .flatMap(x => x[0].match(new RegExp(`\\b${WORD}\\b`, "gi")) ?? [])
   .flatMap(w => /^nuts?$/i.test(w) ? ["peanut", "tree_nut"] : [norm(w)]);
 

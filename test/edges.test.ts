@@ -34,3 +34,16 @@ test("group limits, user isolation, bad input, no descriptions", async () => {
   assert.equal((await call(`/api/orders/${o.orderId}/cancel`, {}, b)).status, 400);
   srv.close();
 });
+
+test("a cart from another city cannot be previewed", async () => {
+  const srv = app.listen(0);
+  const base = `http://127.0.0.1:${(srv.address() as any).port}`;
+  const headers: any = { "content-type": "application/json" };
+  const send = (method: string, path: string, body: object) => fetch(base + path, { method, headers, body: JSON.stringify(body) });
+  const profile = { diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 };
+  headers.authorization = `Bearer ${((await (await send("POST", "/api/eval/token", profile)).json()) as any).token}`;
+  assert.equal((await send("POST", "/api/cart", { dishId: "D0001", qty: 1 })).status, 200);
+  await send("PUT", "/api/profile", { ...profile, city: "Pune" });
+  assert.match(await (await send("POST", "/api/orders/preview", {})).text(), /NOT_DELIVERABLE/);
+  srv.close();
+});

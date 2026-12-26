@@ -69,13 +69,18 @@ function build(u: s.User) {
     return view(u);
   });
   tool("view_cart", "Show the cart", {}, cartShape, () => view(u));
+  // The city can change after a dish was added.
+  const deliverable = () => {
+    if (u.lines.some(l => !s.sameCity(s.rest(l.dish.restaurantId)!, u.address))) throw new Error("NOT_DELIVERABLE: cart is from another city");
+  };
   tool("preview_order", "Show this to the user and get a yes before place_order", {},
     { ...cartShape, confirmationId: z.string(), overBudget: z.boolean(), highValue: z.boolean() },
-    () => ({ ...view(u), ...previewOrder(u.profile, s.cartOf(u), s.isOpen) }));
+    () => { deliverable(); return { ...view(u), ...previewOrder(u.profile, s.cartOf(u), s.isOpen) }; });
   tool("place_order", "Only after the user says yes. Above Rs 2000 the first call returns a new confirmationId: ask the user again, then call with it and acknowledgeHighValue",
     { confirmationId: z.string(), acknowledgeHighValue: z.boolean().optional() },
     { orderId: z.string(), total: z.number() },
     async a => {
+      deliverable();
       const { total } = confirmOrder(a.confirmationId, u.profile, s.cartOf(u), s.isOpen, a.acknowledgeHighValue);
       const orderId = await s.createOrder(u, total);
       u.lines = [];
