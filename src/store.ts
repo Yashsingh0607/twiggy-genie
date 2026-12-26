@@ -21,7 +21,7 @@ export const isOpen = (id: string) => byId.get(id)?.open === true;
 export const sameCity = (r: Restaurant, city: string) => r.city.toLowerCase() === city.trim().toLowerCase();
 
 // Until the user gives coordinates, assume the middle of their city.
-function centre(city: string) {
+export function centre(city: string) {
   const l = restaurants.filter(r => sameCity(r, city));
   if (!l.length) return undefined;
   return { lat: l.reduce((t, r) => t + r.lat, 0) / l.length, lng: l.reduce((t, r) => t + r.lng, 0) / l.length };

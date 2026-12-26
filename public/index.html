@@ -51,7 +51,7 @@ aside{display:grid;gap:14px;align-content:start}.box{background:#fff;border-radi
 <div id="guide"><b>Order in 3 steps</b><ol><li>Tell Genie what you want, by typing or the mic.</li><li>Check the preview and cart. Change anything, like "make it two".</li><li>Reply "yes". Nothing is ordered before that.</li></ol><button id="gotit">Got it</button></div>
 <div id="log"></div><div id="tries"></div>
 <div id="bar"><input id="msg" placeholder="Ask for food"><button id="mic" aria-label="Speak">🎤</button><button id="send">Send</button></div></section>
-<aside><div class="box"><div class="row"><b>🛒 Your cart</b><button id="clear" class="add">Clear</button></div><div id="cart">Empty. Add a dish.</div><button id="checkout" style="width:100%;margin-top:10px">Checkout</button><div id="confirm"></div></div></aside>
+<aside><div class="box"><div class="row"><b>🛒 Your cart</b><button id="clear" class="add">Clear</button></div><div id="cart">Empty. Add a dish.</div><button id="checkout" style="width:100%;margin-top:10px">Checkout</button><div id="confirm"></div><button id="invite" class="add" style="margin-top:8px">👥 Order with friends</button><div id="link" class="small" style="overflow-wrap:anywhere"></div></div></aside>
 <section id="browse"><h2>Or browse restaurants</h2><input id="search" placeholder="Search for a dish, like biryani or dosa"><div id="filters"><label>📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select></label><select id="type" aria-label="Restaurant type"><option value="">All cuisines<option>Biryani<option>Chinese<option>Desserts<option>Healthy<option>North Indian<option>Seafood<option>South Indian<option>Street Food</select><select id="price" aria-label="Price"><option value="">Any price<option value="150">Under ₹150<option value="300">Under ₹300<option value="500">Under ₹500</select><label><input id="veg" type="checkbox"> Veg only</label></div><div id="chips"></div><div id="list"></div></section></main>
 <script>
 const $=id=>document.getElementById(id);const LABEL={search_restaurants:"🔍 Searched restaurants",get_menu:"📋 Read the menu",add_to_cart:"🛒 Updated the cart",view_cart:"👀 Checked the cart",preview_order:"🧾 Prepared a preview",place_order:"✅ Placed the order",track_order:"🛵 Checked the order",cancel_order:"✖ Cancelled the order"};let token,busy,spoken;
@@ -68,10 +68,11 @@ function draw(c){const el=$("cart");el.textContent=c.items.length?"":"Empty. Add
  const d=document.createElement("div");d.className="row";for(const t of[a,b]){const s=document.createElement("span");s.textContent=t;d.append(s)}el.append(d)}}
 async function read(r,on){const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
  for(;;){const{value,done}=await rd.read();if(done)return;buf+=value;const p=buf.split("\n\n");buf=p.pop();for(const x of p)on(JSON.parse(x.slice(6)))}}
-async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("genie").classList.add("thinking");$("msg").value="";add("me",m);
- try{await read(await api("/api/chat",{message:m}),({type,data})=>{
+async function send(){const m=$("msg").value.trim();if(!m||busy)return;busy=true;$("genie").classList.add("thinking");$("tries").hidden=true;$("msg").value="";add("me",m);
+ let live;try{await read(await api("/api/chat",{message:m}),({type,data})=>{
   if(type==="tool"){add("tool"+(data.ok?"":" bad"),(LABEL[data.name]||data.name)+(data.ok?"":" — not allowed: "+data.error.replaceAll("_"," ").toLowerCase())+" · "+data.name).title=JSON.stringify(data.args)}
-  if(type==="text"){add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
+  if(type==="delta"){live=live||add("bot","");live.textContent+=data;$("log").scrollTop=1e9}
+  if(type==="text"){if(live){live.textContent=data;live=null}else add("bot",data);if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(data))}
   if(type==="cart")draw(data);
   if(type==="order")track(data)})}catch{add("bot","Connection lost. Try again.")}
  busy=false;$("genie").classList.remove("thinking")}
@@ -106,11 +107,13 @@ $("checkout").onclick=async()=>{const box=$("confirm"),res=await api("/api/order
 $("gotit").onclick=()=>$("guide").hidden=true;$("help").onclick=()=>$("guide").hidden=!$("guide").hidden;
 for(const t of["Something spicy under 300","My usual","What should I eat now?","Kuch teekha 300 ke andar"]){const b=el("button","",t);b.onclick=()=>{$("msg").value=t;spoken=false;send()};$("tries").append(b)}
 const greet=()=>add("bot","Hi, I'm Genie 🧞 What would you like to eat?");greet();
-$("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset",{});if(!r.ok)return;$("log").textContent="";$("confirm").textContent="";greet()};
+$("newchat").onclick=async()=>{if(busy)return;const r=await api("/api/chat/reset",{});if(!r.ok)return;$("log").textContent="";$("confirm").textContent="";$("tries").hidden=false;greet()};
 $("clear").onclick=async()=>{if(busy)return;const c=await(await api("/api/cart")).json();for(const i of c.items)await api("/api/cart",{dishId:i.dishId,qty:0});$("confirm").textContent="";cart()};
 // Festive snow from 15 December to 5 January.
 const now=new Date();if((now.getMonth()===11&&now.getDate()>=15)||(now.getMonth()===0&&now.getDate()<=5)){
  const snow=el("div");snow.id="snow";snow.setAttribute("aria-hidden","true");
  for(let i=0;i<30;i++){const f=el("i","","❄");f.style.cssText="left:"+Math.random()*100+"%;font-size:"+(9+Math.random()*12)+"px;animation-duration:"+(7+Math.random()*8)+"s;animation-delay:-"+Math.random()*15+"s";snow.append(f)}
  document.body.append(snow)}
+let watching;$("invite").onclick=async()=>{const r=await api("/api/group",{});if(!r.ok)return;const url=location.origin+"/group.html?code="+(await r.json()).code;
+ $("link").textContent="Add one dish, then share (valid 1 hour): "+url;navigator.clipboard?.writeText(url).catch(()=>{});clearInterval(watching);watching=setInterval(cart,5000)};
 </script>

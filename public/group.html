@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join the order</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#fff8f3;color:#2b1d16;max-width:520px;margin:auto;padding:16px}input,select,button{font:inherit;padding:9px 12px;border-radius:10px;border:1px solid #e3d3c8;margin:4px 0}button{background:#d9480f;color:#fff}div.d{display:flex;justify-content:space-between;align-items:center;gap:8px}</style>
+<h2>Add your food to the order</h2>
+<select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option></select>
+<input id="allergens" placeholder="Your allergies"><button id="show">Show dishes</button><p id="info"></p><div id="list"></div>
+<script>
+const $=id=>document.getElementById(id),code=new URLSearchParams(location.search).get("code");
+const me=()=>({diet:$("diet").value,allergens:$("allergens").value});
+async function load(){const r=await fetch("/api/group/"+code+"?"+new URLSearchParams(me())),j=await r.json();$("list").textContent="";
+ if(!r.ok){$("info").textContent="This link has expired. Ask for a new one.";return}
+ if(!j.restaurant){$("info").textContent="The host needs to add the first dish. Then tap Show dishes again.";return}
+ $("info").textContent=j.restaurant+". In the cart: "+j.cart.map(c=>c.qty+" × "+c.name).join(", ");
+ for(const d of j.dishes){const row=document.createElement("div"),t=document.createElement("span"),b=document.createElement("button");row.className="d";t.textContent=d.name+" · ₹"+d.price;b.textContent="Add";
+  b.onclick=async()=>{b.disabled=true;await fetch("/api/group/"+code+"/add",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...me(),dishId:d.dishId})});load()};row.append(t,b);$("list").append(row)}}
+$("show").onclick=load;
+</script>

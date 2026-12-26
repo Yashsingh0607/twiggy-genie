@@ -19,7 +19,7 @@ Node 22.9 or newer.
 Streamable HTTP at `/mcp` with header `Authorization: Bearer <token>`. Tools: search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order. Checked with MCP Inspector.
 
 ## Features
-Sign up and log in, diet and allergen profile, delivery ETA, order simulator, tool-call trace, live cart, live order tracking, voice input and spoken replies (browser support varies), Hinglish, "my usual", time-of-day suggestions.
+Sign up and log in, diet and allergen profile, delivery ETA, order simulator, tool-call trace, live cart, live order tracking, voice input and spoken replies (browser support varies), Hinglish, "my usual", time-of-day and weather suggestions, streaming replies, group orders from a shared link.
 
 ## Evals
 `npm run eval` runs all 40 sample intents against a temporary database and writes `EVALS.md` (success, violations, tool calls, latency, tokens).
@@ -37,5 +37,6 @@ The eval does not check spiciness, delivery time or the quality of alternatives.
 - ETA is prep time plus 3 minutes per km from the middle of the user's city.
 - `is_open` decides whether a restaurant takes orders; `open_hours` is not used.
 - Chat sessions and confirmation ids live in memory, so a restart means previewing again.
-- Replies arrive whole; tool calls stream as they happen.
+- Weather comes from Open-Meteo and is skipped if unavailable.
+- Group links last 1 hour and reset on restart. Shared dishes must suit both the friend and the host.
 - Gemini quotas can delay or fail chat replies. The MCP server does not use Gemini.
