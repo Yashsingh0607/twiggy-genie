@@ -56,6 +56,9 @@ body:not(.in) header{display:none}*{min-width:0}@media(max-width:900px){header{p
 .safecard{background:#ecf7ec!important;color:#1e6b2a;border:1px solid #bfe3c2}
 header{padding:8px 20px;gap:14px}.logo{font-size:22px}#nav{font-size:14px;font-weight:400}
 #nav select,#nav input,#nav button{font-size:14px;padding:6px 10px}#nav #search{max-width:520px}
+#logout{margin-left:auto}
+@media(max-width:900px){#nav{display:none}body.in #nav{display:grid;grid-template-columns:auto 1fr 1fr auto;font-size:13px}#nav select{min-width:0;width:100%}#nav #search{grid-column:1/-1;grid-row:2;max-width:none}}
+img.avatar{width:52px;height:52px;flex:none}
 </style>
 <header><span class="logo">🍜 Twiggy</span><div id="nav">📍 <select id="place"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select><input id="search" placeholder="Search for a dish, like biryani or dosa"><select id="lang" aria-label="Language"><option value="">Auto<option>English<option>Hinglish<option value="Hindi">हिन्दी (Delhi)<option value="Marathi">मराठी (Mumbai, Pune)<option value="Tamil">தமிழ் (Chennai)<option value="Telugu">తెలుగు (Hyderabad)<option value="Kannada">ಕನ್ನಡ (Bengaluru)</select><button id="logout" class="add">Log out</button></div></header>
 <div id="auth"><img id="art" src="hero.jpg" alt="Twiggy: Good food, smarter choice. Tell Genie what you are craving. 6 cities, 3000+ dishes.">
