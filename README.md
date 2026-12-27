@@ -42,3 +42,36 @@ The eval does not check spiciness, delivery time or the quality of alternatives.
 - Gemini quotas can delay or fail chat replies. The MCP server does not use Gemini.
 - Diet and allergy blocks cannot be overridden, including when ordering for someone else.
 - Replies can be in Hindi, Marathi, Tamil, Telugu or Kannada. Allergies typed in chat are detected only in English phrasing.
+
+## Setup file
+Copy `.env.example` to `.env` and fill in the values.
+
+## Test login
+Web app: `demo@twiggy.test` / `demo-pass-1234` (Bengaluru). For the MCP server, create a token with `POST /api/eval/token`.
+
+## Feature status
+| Feature | Status |
+|---|---|
+| Sign up, log in, profile | Working |
+| Commerce API, order simulator | Working; `open_hours` not used |
+| 8 MCP tools at `/mcp` | Working |
+| Agent with preview and confirmation | Working; depends on Gemini quota |
+| Diet, allergen, high value guardrails | Enforced in code; allergies typed in chat: English only |
+| Evals | 38/40 on the last full run, before later changes |
+| Streaming, usual order, live tracking | Working |
+| Voice | Browser dependent |
+| Hinglish and Indian language replies | Model dependent, translations not reviewed |
+| Group orders | Working; links last 1 hour, reset on restart |
+| Time and weather suggestions | Working when the weather service responds |
+
+## AI usage log
+| Stage | What Claude did | What I did |
+|---|---|---|
+| Design and code | Wrote most of the server, agent, UI, tests and docs | Ran it locally and reported errors |
+| Data | Adapted the loader to the dataset, found the `tree_nut` naming bug | Supplied the dataset |
+| Debugging | Fixed cart, search, button and language bugs | Found them by testing in the browser |
+| Evals | Wrote the script and fixes | Ran it with my Gemini key |
+| Deployment | Gave instructions | Set up GitHub, Neon, Render and monitoring |
+| Review | Checked findings from another AI reviewer against the code | Collected the review |
+
+The app itself calls Google Gemini for chat.
